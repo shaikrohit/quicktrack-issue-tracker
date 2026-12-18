@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+backend/.env
+frontend/.env
+!backend/.env.example
+
+# Production builds
+dist/
+frontend/dist/
+
+# Keep tracked demonstration screenshots
+!screenshots/*.png
+
+# Logs and OS files
+*.log
+.DS_Store
