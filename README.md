@@ -196,15 +196,18 @@ Open **`http://localhost:5173`** in your browser.
 ## 8. AI Development Experience
 
 - **How Code0 (`frigga.code0`) Was Used:**
-  - Used the Code0 VS Code extension (`frigga.code0`) in **Task 1** for a read-only audit of backend error handling and validation across `backend/controllers/issueController.js` and `backend/server.js` (checking missing fields, invalid MongoDB ObjectIds, non-existent records, and unexpected `500` paths).
+  - Used the Code0 VS Code extension (`frigga.code0`) for **3 specific read-only review and audit tasks** across both backend and frontend:
+    1. Backend error-handling and validation audit (`backend/controllers/issueController.js`, `backend/server.js`, `backend/models/Issue.js`).
+    2. Frontend `Escape`-key `useEffect` lifecycle and guard review (`frontend/src/components/IssueForm.jsx`).
+    3. End-to-end frontend error-flow trace (`frontend/src/services/api.js` → `frontend/src/App.jsx`).
 - **Independent Verification Performed:**
-  - Manually checked Code0's audit against `backend/server.js` (lines 40–55) and `backend/models/Issue.js`. Confirmed that malformed JSON, Mongoose `ValidationError`, and `CastError` all return HTTP `400`, and confirmed `Issue.js` has no `unique: true` field—so adding MongoDB duplicate-key (`11000`) handling was intentionally skipped to keep the backend minimal, while letting database outages fall through to HTTP `500`.
-- **Follow-Up Local Verification:**
-  - Independently ran follow-up local checks and edits for whitespace-only input validation, `Escape`-key edit cancellation, and the frontend error-flow trace (`server.js` → `api.js` → `App.jsx`), followed by live API/MongoDB tests and a Vite production build.
+  - Checked every Code0 finding directly against the source files line by line before accepting or skipping any recommendation—for example, verifying `backend/server.js` (lines 40–55) and `backend/models/Issue.js` to confirm no `unique: true` index exists before intentionally skipping `11000` duplicate-key handling, verifying `IssueForm.jsx` lines 74–89 and `App.jsx` `<dialog>` behavior, and verifying `api.js` + `App.jsx` `try/catch/finally` coverage.
+- **Follow-Up Local Verification & Implementation:**
+  - Independently tested live backend validation (including whitespace-only `POST` and `PUT` inputs returning HTTP `400`), verified `Escape`-key edit cancellation in Chrome at `http://localhost:5173`, and ran `npm run build` on `frontend/`.
 
 ---
 
-## 9. Specific Development & Code0 Tasks
+## 9. Specific Code0 Development Tasks
 
 1. **Backend Error & Validation Audit *(Code0 — Read-Only)***
    - **Task:** Asked Code0 to review `backend/controllers/issueController.js` and `backend/server.js` for missing-field handling, invalid ObjectIds, non-existent IDs, and accidental `500` errors.
@@ -212,23 +215,23 @@ Open **`http://localhost:5173`** in your browser.
    - **Independent Verification:** Checked `backend/server.js` lines 40–55 and `backend/models/Issue.js` directly; confirmed no `unique: true` index exists in `issueSchema` before deciding not to add extra `11000` handling.
    - **Final Outcome:** Kept existing backend error handling unchanged and confirmed database outages returning HTTP `500` is the right behavior.
 
-2. **Whitespace-Only Input Validation *(Follow-up local review/verification)***
-   - **Task:** Verify how `POST /api/issues` and `PUT /api/issues/:id` respond when given whitespace-only values such as `{"title": "   ", "description": "   "}`.
-   - **Verification Method:** Inspected `isNonEmptyString` (`.trim().length > 0`) in `backend/controllers/issueController.js` and `trim: true` in `backend/models/Issue.js`, then tested live requests against `http://localhost:5000/api/issues`.
-   - **Result:** Confirmed both `POST /api/issues` (`{"title":"   ","description":"   "}`) and `PUT /api/issues/:id` (whitespace-only `title` or `description`) already return HTTP `400` with clear JSON error messages; no controller changes needed.
-   - **Final Outcome:** Confirmed strict whitespace rejection on both create and update endpoints without changing routes or response shapes.
+2. **`IssueForm.jsx` Escape-Key `useEffect` Review *(Code0 — Read-Only)***
+   - **Task:** Asked Code0 to review the `Escape`-key `useEffect` in `frontend/src/components/IssueForm.jsx` for proper listener cleanup, stale state, and unintended firing during form submission or open dialogs.
+   - **How Code0 Helped:** Analyzed `IssueForm.jsx` lines 74–89 and confirmed `return () => window.removeEventListener('keydown', handleKeyDown)` cleans up the exact listener reference, `[editingIssue, isSubmitting, onCancelEdit]` keeps closures fresh, `!isSubmitting` blocks canceling mid-submit, and `!document.querySelector('dialog[open]')` blocks firing while a modal `<dialog>` is open (noting only the minor edge case of a non-modal `<dialog>` without `open`).
+   - **Independent Verification:** Checked `frontend/src/components/IssueForm.jsx` lines 73–89 and `frontend/src/App.jsx` lines 57–66 and 348–383 (confirming the delete `<dialog>` uses `showModal()`/`close()`, which toggles the `open` attribute reliably), plus tested clicking **Edit** and pressing `Escape` in Chrome at `http://localhost:5173`.
+   - **Final Outcome:** Confirmed the `Escape`-key implementation is clean and leak-free with no edits needed.
 
-3. **Escape Key to Cancel Edit Mode *(Follow-up local implementation)***
-   - **Task:** Allow canceling edit mode in `frontend/src/components/IssueForm.jsx` by pressing the `Escape` key.
-   - **Implementation:** Added a `useEffect` `keydown` listener in `IssueForm.jsx` (with proper `removeEventListener` cleanup) that calls `onCancelEdit()` on `Escape` when not submitting and when no modal `<dialog>` is open.
-   - **Independent Verification:** Tested in Chrome at `http://localhost:5173` by clicking **Edit** on a card and pressing `Escape`, confirming the form returned to **Create New Issue** mode with cleared inputs, and ran `npm run build`.
-   - **Final Outcome:** Smooth keyboard cancellation for edit mode with clean listener teardown and zero CSS or dependency changes.
+3. **Frontend Error Flow Review (`api.js` → `App.jsx`) *(Code0 — Read-Only)***
+   - **Task:** Asked Code0 to trace how HTTP `400` and offline/network errors propagate from `frontend/src/services/api.js` to `frontend/src/App.jsx` and check for silent failures or unhandled promise rejections.
+   - **How Code0 Helped:** Traced the 10-second Axios timeout and `extractErrorMessage` branches (`error.response.data.message` for 4xx/5xx, `ECONNABORTED` for timeouts, and `error.request && !error.response` for offline/unreachable servers), and audited every awaited call site in `App.jsx` (`loadIssues` line 38, `handleSaveIssue` lines 76/83, `handleQuickStatusChange` line 105, `handleConfirmDelete` line 135) feeding `banner-error` (lines 225–237), confirming no `.then()` chains or un-awaited rejections exist and preserving form inputs on failed saves.
+   - **Independent Verification:** Verified exact lines in `frontend/src/services/api.js` (lines 12–78), `frontend/src/App.jsx` (lines 33–152, 225–237), and `frontend/src/components/IssueForm.jsx` (lines 135–147) directly.
+   - **Final Outcome:** Confirmed zero silent failures or unhandled rejections across HTTP `400` and network/offline paths; no code edits needed.
 
-4. **Frontend Error Flow Review *(Follow-up local review)***
-   - **Task:** Trace how backend `400` errors and offline/network errors flow through `backend/server.js`, `frontend/src/services/api.js`, `frontend/src/App.jsx`, and `frontend/src/components/IssueForm.jsx`.
-   - **Verification Method:** Reviewed `extractErrorMessage` and the 4 CRUD helpers in `api.js` alongside every `try/catch/finally` block in `App.jsx` (`loadIssues`, `handleSaveIssue`, `handleQuickStatusChange`, `handleConfirmDelete`) and `handleSubmit` in `IssueForm.jsx`.
-   - **Result:** Confirmed backend JSON messages and unreachable-server errors are surfaced in the dismissible error banner, loading/submitting states always reset in `finally`, failed saves return `false` so typed form inputs are preserved, and no unhandled promise rejections exist.
-   - **Final Outcome:** Kept the error-handling path unchanged after confirming clean coverage across both API failures and offline states.
+4. **Whitespace-Only Input Validation *(Follow-up Local Verification)***
+   - **Task:** Verify how `POST /api/issues` and `PUT /api/issues/:id` handle whitespace-only strings such as `{"title": "   ", "description": "   "}` and confirm frontend build/test readiness.
+   - **Verification Method:** Inspected `isNonEmptyString` (`.trim().length > 0`) in `backend/controllers/issueController.js` and `trim: true` in `backend/models/Issue.js`, then ran live HTTP tests against `http://localhost:5000/api/issues` alongside `npm run build` in `frontend/`.
+   - **Result:** Confirmed both `POST /api/issues` and `PUT /api/issues/:id` reject whitespace-only values with HTTP `400` and clear JSON error messages, and confirmed `vite build` passes cleanly with zero errors.
+   - **Final Outcome:** Verified strict whitespace rejection and end-to-end CRUD readiness locally without altering existing API routes or schemas.
 
 ---
 
